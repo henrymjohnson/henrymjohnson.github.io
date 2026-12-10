@@ -187,6 +187,7 @@ a.acc{color:var(--ink)}a.acc:hover{background:var(--soft)}
 <span class="save" id="save">Loading saved progress…</span>
 <label class="switch"><input type="checkbox" id="hide"> Hide finished</label>
 <button class="btn" id="copy" type="button">Copy my answers</button>
+<button class="btn" id="copyp" type="button">Copy my progress</button>
 </div>
 </div>
 </nav>
@@ -387,6 +388,24 @@ const hide = $('#hide');
 try { hide.checked = localStorage.getItem('pph-hide') === '1'; } catch (e) {}
 document.body.classList.toggle('hide-done', hide.checked);
 hide.addEventListener('change', () => { document.body.classList.toggle('hide-done', hide.checked); try { localStorage.setItem('pph-hide', hide.checked ? '1' : '0'); } catch (e) {} });
+// Copy my progress only reads. Where the page also saves to an account database (window.claude),
+// that copy is read too and put together with this browser's; what is on screen wins.
+$('#copyp').addEventListener('click', async e => {
+  const b = e.currentTarget;
+  let all = state;
+  try {
+    const db = window.claude && window.claude.use ? await window.claude.use('db') : null;
+    if (db) {
+      const snap = await Promise.race([db.doc('progress/state').get(), new Promise((_, no) => setTimeout(no, 8000))]);
+      if (snap.exists) { const saved = norm(snap.data()); all = {checks: {...saved.checks, ...state.checks}, answers: {...saved.answers, ...state.answers}, updated: state.updated}; }
+    }
+  } catch (err) {}
+  const text = JSON.stringify(all);
+  const show = () => { const ta = $('#copyout'); ta.value = text; ta.setAttribute('aria-label', 'Your progress as text'); ta.classList.add('show'); ta.focus(); ta.select(); };
+  const done = () => { b.textContent = 'Progress copied'; setTimeout(() => b.textContent = 'Copy my progress', 1800); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(show);
+  else show();
+});
 $('#copy').addEventListener('click', () => {
   const out = D.units.map(u => `Unit ${u.n}: ${u.title}\n\n` + u.questions.map((q, i) => `${i + 1}. ${q.text}\n${(state.answers[q.id] || '(not answered yet)').trim()}\n`).join('\n')).join('\n');
   const show = () => { const ta = $('#copyout'); ta.value = out; ta.classList.add('show'); ta.focus(); ta.select(); };
